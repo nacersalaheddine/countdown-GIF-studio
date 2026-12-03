@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GIF Timer Maker</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --text: #1b1f24; --muted: #5d6672;
+    --line: #d9dde3; --accent: #2563eb; --accent-text: #ffffff; --field: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171c; --panel: #1d2128; --text: #e8ebef; --muted: #9aa4b2;
+      --line: #323946; --accent: #4c8dff; --accent-text: #0b1220; --field: #14181e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  header { padding: 20px 20px 4px; max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0 0 2px; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); }
+  main {
+    max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px;
+    display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 20px; align-items: start;
+  }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px;
+  }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+  fieldset:last-child { margin-bottom: 0; }
+  legend { font-weight: 650; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 0; margin-bottom: 8px; }
+  .row { display: flex; gap: 10px; align-items: center; margin: 7px 0; flex-wrap: wrap; }
+  .row > label:first-child { min-width: 92px; color: var(--muted); }
+  .row .grow { flex: 1; min-width: 0; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 7px 0; cursor: pointer; }
+  input[type=number], input[type=text], select {
+    background: var(--field); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 8px; font: inherit; min-width: 0;
+  }
+  input[type=number] { width: 84px; }
+  input[type=text] { width: 100%; }
+  input[type=color] { width: 42px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); cursor: pointer; }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=file] { font: inherit; max-width: 100%; }
+  .unit { color: var(--muted); }
+  button {
+    font: inherit; border: 1px solid var(--line); background: var(--field); color: var(--text);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 650; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  a.btn {
+    display: inline-block; text-decoration: none; background: var(--accent); color: var(--accent-text);
+    padding: 8px 14px; border-radius: 8px; font-weight: 650;
+  }
+  .stage {
+    background: repeating-conic-gradient(#8883 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+    border-radius: 10px; padding: 12px; text-align: center; overflow: auto;
+  }
+  .stage canvas, .stage img { max-width: 100%; height: auto; display: inline-block; border-radius: 4px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+  .toolbar input[type=range] { flex: 1; }
+  .info { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+  progress { flex: 1; min-width: 120px; height: 10px; accent-color: var(--accent); }
+  #result { margin-top: 18px; }
+  #result h2 { font-size: 15px; margin: 0 0 8px; }
+  .hidden { display: none !important; }
+  .note { color: var(--muted); font-size: 12.5px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>GIF Timer Maker</h1>
+  <p>Set the time, pick a style, and save an animated countdown GIF. Everything runs in your browser — no internet needed.</p>
+</header>
+
+<main>
+  <!-- ============ CONTROLS ============ -->
+  <section class="panel" id="controls">
+
+    <fieldset>
+      <legend>Time</legend>
+      <div class="row">
+        <label for="minutes">Length</label>
+        <input type="number" id="minutes" min="0" max="999" value="1"> <span class="unit">min</span>
+        <input type="number" id="seconds" min="0" max="59999" value="0"> <span class="unit">sec</span>
+      </div>
+      <div class="row">
+        <label for="direction">Direction</label>
+        <select id="direction" class="grow">
+          <option value="down">Count down (to 0)</option>
+          <option value="up">Count up (from 0)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="format">Format</label>
+        <select id="format" class="grow">
+          <option value="ms">MM:SS</option>
+          <option value="hms">HH:MM:SS</option>
+          <option value="sec">Seconds only</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" id="hideZeros"> Hide leading zeros</label>
+      <label class="check"><input type="checkbox" id="blink"> Blinking colon (2 frames per second)</label>
+      <div class="row">
+        <label for="endText">End message</label>
+        <input type="text" id="endText" class="grow" placeholder="Optional, e.g. TIME'S UP!" maxlength="40">
+      </div>
+      <div class="row">
+        <label for="hold">Hold at end</label>
+        <input type="number" id="hold" min="0" max="600" value="2"> <span class="unit">extra sec</span>
+      </div>
+      <label class="check"><input type="checkbox" id="loop" checked> Loop forever</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Style</legend>
+      <div class="row">
+        <label for="font">Font</label>
+        <select id="font" class="grow">
+          <option value="7seg">Digital (7-segment)</option>
+          <option value="mono">Monospace</option>
+          <option value="sans">Sans-serif (Arial)</option>
+          <option value="impact">Impact</option>
+          <option value="georgia">Georgia (serif)</option>
+          <option value="verdana">Verdana</option>
+          <option value="trebuchet">Trebuchet MS</option>
+          <option value="times">Times New Roman</option>
+          <option value="comic">Comic Sans MS</option>
+          <option value="system">System UI</option>
+          <option value="custom">Installed font by name…</option>
+          <option value="file">Load a font file…</option>
+        </select>
+      </div>
+      <div class="row hidden" id="customFontRow">
+        <label for="customFont">Font name</label>
+        <input type="text" id="customFont" class="grow" placeholder="e.g. DS-Digital">
+      </div>
+      <div class="row hidden" id="fontFileRow">
+        <label for="fontFile">Font file</label>
+        <input type="file" id="fontFile" class="grow" accept=".ttf,.otf,.woff,.woff2">
+      </div>
+      <div class="row">
+        <label class="check" style="margin:0"><input type="checkbox" id="bold"> Bold / thick</label>
+        <label class="check" style="margin:0"><input type="checkbox" id="italic"> Italic / slanted</label>
+      </div>
+      <label class="check"><input type="checkbox" id="unlit" checked> Show unlit segments (7-segment only)</label>
+      <div class="row">
+        <label for="scale">Text size</label>
+        <input type="range" id="scale" min="30" max="110" value="100" class="grow">
+        <span class="unit" id="scaleVal">100%</span>
+      </div>
+      <div class="row">
+        <label for="color">Text color</label><input type="color" id="color" value="#ff3b30">
+        <label for="bg" style="min-width:auto">Background</label><input type="color" id="bg" value="#0a0a0a">
+      </div>
+      <div class="row">
+        <label for="glow">Glow</label>
+        <input type="range" id="glow" min="0" max="40" value="12" class="grow">
+        <span class="unit" id="glowVal">12</span>
+      </div>
+      <div class="row">
+        <label for="outlineW">Outline</label>
+        <input type="color" id="outlineColor" value="#ffffff">
+        <input type="number" id="outlineW" min="0" max="12" value="0"> <span class="unit">px</span>
+      </div>
+      <div class="row">
+        <label for="borderW">Border</label>
+        <input type="color" id="borderColor" value="#444444">
+        <input type="number" id="borderW" min="0" max="40" value="0"> <span class="unit">px</span>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Size</legend>
+      <div class="row">
+        <label for="preset">Preset</label>
+        <select id="preset" class="grow">
+          <option value="">Custom</option>
+          <option value="320x120">320 × 120</option>
+          <option value="480x180" selected>480 × 180</option>
+          <option value="640x240">640 × 240</option>
+          <option value="800x300">800 × 300</option>
+          <option value="400x400">400 × 400 (square)</option>
+          <option value="1280x720">1280 × 720 (HD)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="width">Width</label><input type="number" id="width" min="40" max="1920" value="480">
+        <label for="height" style="min-width:auto">Height</label><input type="number" id="height" min="40" max="1080" value="180">
+      </div>
+      <p class="note">Fonts other than the built-in digital one must be installed on this computer (or loaded from a font file) to be used.</p>
+    </fieldset>
+  </section>
+
+  <!-- ============ PREVIEW ============ -->
+  <section class="panel">
+    <div class="stage"><canvas id="preview" width="480" height="180"></canvas></div>
+    <div class="toolbar">
+      <button id="playBtn" type="button">▶ Play preview</button>
+      <input type="range" id="scrub" min="0" max="0" value="0" aria-label="Preview position">
+    </div>
+    <div class="info" id="info"></div>
+
+    <div class="actions">
+      <button id="genBtn" class="primary" type="button">Generate GIF</button>
+      <button id="cancelBtn" type="button" class="hidden">Cancel</button>
+      <progress id="progress" max="100" value="0" class="hidden"></progress>
+    </div>
+    <div class="info" id="status" role="status"></div>
+
+    <div id="result" class="hidden">
+      <h2>Your GIF</h2>
+      <div class="stage"><img id="resultImg" alt="Generated timer GIF"></div>
+      <div class="actions"><a id="downloadLink" class="btn" download="timer.gif">⬇ Save GIF</a></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+/* =====================================================================
+   GIF ENCODER (no dependencies)
+   ===================================================================== */
+function lzwEncode(indices, minCodeSize) {
+  const clearCode = 1 << minCodeSize, eoiCode = clearCode + 1;
+  let nextCode = eoiCode + 1, codeSize = minCodeSize + 1;
+  let table = new Map();
+  const out = [];
+  let cur = 0, shift = 0;
+  const emit = (code) => {
+    cur |= code << shift; shift += codeSize;
+    while (shift >= 8) { out.push(cur & 255); cur >>>= 8; shift -= 8; }
+  };
+  emit(clearCode);
+  let prefix = indices[0];
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i];
+    const key = (prefix << 8) | k;
+    const hit = table.get(key);
+    if (hit !== undefined) { prefix = hit; continue; }
+    emit(prefix);
+    if (nextCode === 4096) {
+      emit(clearCode);
+      nextCode = eoiCode + 1; codeSize = minCodeSize + 1; table = new Map();
+    } else {
+      if (nextCode >= (1 << codeSize)) codeSize++;
+      table.set(key, nextCode++);
+    }
+    prefix = k;
+  }
+  emit(prefix);
+  emit(eoiCode);
+  if (shift > 0) out.push(cur & 255);
+  return out;
+}
+
+class GifWriter {
+  // palette: array of [r,g,b]; frames are written as sub-rectangles (disposal 1)
+  constructor(width, height, palette, loop) {
+    this.parts = [];
+    this.pending = null;
+    let bits = 2;
+    while ((1 << bits) < palette.length) bits++;
+    this.bits = bits;
+    const head = [];
+    const str = (s) => { for (let i = 0; i < s.length; i++) head.push(s.charCodeAt(i)); };
+    const u16 = (v) => head.push(v & 255, (v >> 8) & 255);
+    str('GIF89a');
+    u16(width); u16(height);
+    head.push(0x80 | ((bits - 1) << 4) | (bits - 1), 0, 0);
+    for (let i = 0; i < (1 << bits); i++) {
+      const c = palette[i] || [0, 0, 0];
+      head.push(c[0], c[1], c[2]);
+    }
+    if (loop) {
+      head.push(0x21, 0xFF, 0x0B);
+      str('NETSCAPE2.0');
+      head.push(0x03, 0x01, 0x00, 0x00, 0x00);
+    }
+    this.parts.push(new Uint8Array(head));
+  }
+  addFrame(x, y, w, h, indices, delayCs) {
+    this._flush();
+    this.pending = { x, y, w, h, indices, delay: delayCs };
+  }
+  extendLast(delayCs) {
+    if (this.pending) this.pending.delay += delayCs;
+  }
+  _flush() {
+    const f = this.pending;
+    if (!f) return;
+    const delay = Math.min(65535, Math.max(2, Math.round(f.delay)));
+    const b = [];
+    const u16 = (v) => b.push(v & 255, (v >> 8) & 255);
+    b.push(0x21, 0xF9, 0x04, 0x04); u16(delay); b.push(0x00, 0x00);
+    b.push(0x2C); u16(f.x); u16(f.y); u16(f.w); u16(f.h); b.push(0x00);
+    b.push(this.bits);
+    const data = lzwEncode(f.indices, this.bits);
+    for (let i = 0; i < data.length; i += 255) {
+      const n = Math.min(255, data.length - i);
+      b.push(n);
+      for (let j = 0; j < n; j++) b.push(data[i + j]);
+    }
+    b.push(0x00);
+    this.parts.push(new Uint8Array(b));
+    this.pending = null;
+  }
+  finish() {
+    this._flush();
+    this.parts.push(new Uint8Array([0x3B]));
+    return new Blob(this.parts, { type: 'image/gif' });
+  }
+}
+
+/* =====================================================================
+   COLOR QUANTIZATION (median cut)
+   ===================================================================== */
+function medianCut(entries, k) {
+  const boxes = [entries];
+  while (boxes.length < k) {
+    let bi = -1, bestRange = 0, bch = 'r';
+    for (let i = 0; i < boxes.length; i++) {
+      const b = boxes[i];
+      if (b.length < 2) continue;
+      let rmin = 255, rmax = 0, gmin = 255, gmax = 0, bmin = 255, bmax = 0;
+      for (const e of b) {
+        if (e.r < rmin) rmin = e.r; if (e.r > rmax) rmax = e.r;
+        if (e.g < gmin) gmin = e.g; if (e.g > gmax) gmax = e.g;
+        if (e.b < bmin) bmin = e.b; if (e.b > bmax) bmax = e.b;
+      }
+      const rr = rmax - rmin, gr = gmax - gmin, br = bmax - bmin;
+      const m = Math.max(rr, gr, br);
+      if (m > bestRange) { bestRange = m; bi = i; bch = m === rr ? 'r' : (m === gr ? 'g' : 'b'); }
+    }
+    if (bi < 0) break;
+    const b = boxes[bi];
+    b.sort((p, q) => p[bch] - q[bch]);
+    let tot = 0; for (const e of b) tot += e.n;
+    let acc = 0, cut = 1;
+    for (let i = 0; i < b.length - 1; i++) {
+      acc += b[i].n; cut = i + 1;
+      if (acc >= tot / 2) break;
+    }
+    boxes.splice(bi, 1, b.slice(0, cut), b.slice(cut));
+  }
+  return boxes.map((b) => {
+    let r = 0, g = 0, bl = 0, n = 0;
+    for (const e of b) { r += e.r * e.n; g += e.g * e.n; bl += e.b * e.n; n += e.n; }
+    return [Math.round(r / n), Math.round(g / n), Math.round(bl / n)];
+  });
+}
+
+// hist: Map(key -> count) with key = B<<16 | G<<8 | R ; forcedKeys: colors that must be exact
+function buildPalette(hist, forcedKeys) {
+  const pal = [], seen = new Set();
+  const add = (k) => { if (!seen.has(k)) { seen.add(k); pal.push([k & 255, (k >> 8) & 255, (k >> 16) & 255]); } };
+  forcedKeys.forEach(add);
+  const entries = [];
+  hist.forEach((n, k) => { if (!seen.has(k)) entries.push({ r: k & 255, g: (k >> 8) & 255, b: (k >> 16) & 255, n }); });
+  const room = 256 - pal.length;
+  if (entries.length <= room) {
+    entries.forEach((e) => pal.push([e.r, e.g, e.b]));
+  } else {
+    medianCut(entries, room).forEach((c) => pal.push(c));
+  }
+  return pal;
+}
+
+/* =====================================================================
+   FRAME MODEL + RENDERING
+   ===================================================================== */
+const MAX_TOTAL = 7200; // seconds (2 hours)
+const $ = (id) => document.getElementById(id);
+
+const FONT_STACKS = {
+  mono: '"Courier New", Courier, monospace',
+  sans: 'Arial, Helvetica, sans-serif',
+  impact: 'Impact, "Arial Black", sans-serif',
+  georgia: 'Georgia, serif',
+  verdana: 'Verdana, Geneva, sans-serif',
+  trebuchet: '"Trebuchet MS", Helvetica, sans-serif',
+  times: '"Times New Roman", Times, serif',
+  comic: '"Comic Sans MS", "Comic Sans", cursive',
+  system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+};
+let userFontLoaded = false;
+
+function fontFamily(s) {
+  if (s.font === 'custom') {
+    const name = s.custom.replace(/["'\\]/g, '').trim();
+    return name ? `"${name}", Arial, sans-serif` : FONT_STACKS.sans;
+  }
+  if (s.font === 'file') return userFontLoaded ? '"TimerUserFont", Arial, sans-serif' : FONT_STACKS.sans;
+  return FONT_STACKS[s.font] || FONT_STACKS.sans;
+}
+
+function readSettings() {
+  const v = (id) => $(id).value;
+  const num = (id, def, min, max) => {
+    const n = parseFloat(v(id));
+    return Math.min(max, Math.max(min, Number.isFinite(n) ? n : def));
+  };
+  const minutes = Math.floor(num('minutes', 1, 0, 999));
+  const seconds = Math.floor(num('seconds', 0, 0, 59999));
+  const s = {
+    total: Math.min(MAX_TOTAL, Math.max(1, minutes * 60 + seconds)),
+    dir: v('direction'), format: v('format'),
+    hideZeros: $('hideZeros').checked, blink: $('blink').checked,
+    endText: v('endText').trim(), hold: Math.floor(num('hold', 2, 0, 600)),
+    loop: $('loop').checked,
+    font: v('font'), custom: v('customFont'),
+    bold: $('bold').checked, italic: $('italic').checked, unlit: $('unlit').checked,
+    scale: num('scale', 100, 30, 110) / 100,
+    color: v('color'), bg: v('bg'),
+    outlineColor: v('outlineColor'), outlineW: num('outlineW', 0, 0, 12),
+    glow: num('glow', 0, 0, 60),
+    borderColor: v('borderColor'), borderW: num('borderW', 0, 0, 40),
+    width: Math.round(num('width', 480, 40, 1920)),
+    height: Math.round(num('height', 180, 40, 1080)),
+  };
+  s.family = fontFamily(s);
+  return s;
+}
+
+function formatTime(value, s) {
+  const pad = (n, d) => String(n).padStart(d, '0');
+  const t = s.total;
+  let groups;
+  if (s.format === 'sec') {
+    groups = [pad(value, String(t).length)];
+  } else if (s.format === 'hms') {
+    const hd = Math.max(2, String(Math.floor(t / 3600)).length);
+    groups = [pad(Math.floor(value / 3600), hd), pad(Math.floor((value % 3600) / 60), 2), pad(value % 60, 2)];
+  } else {
+    const md = Math.max(2, String(Math.floor(t / 60)).length);
+    groups = [pad(Math.floor(value / 60), md), pad(value % 60, 2)];
+  }
+  if (s.hideZeros) groups[0] = groups[0].replace(/^0+(?=.)/, (m) => ' '.repeat(m.length));
+  return groups.join(':');
+}
+
+// Frame = { value, colon, delay } for time frames, or { message, delay } for the end message.
+function buildFrames(s) {
+  const frames = [];
+  const base = s.blink ? 50 : 100;
+  const finalDelay = Math.min(65535, 100 + s.hold * 100);
+  const halves = s.blink ? 2 : 1;
+  for (let i = 0; i <= s.total; i++) {
+    const value = s.dir === 'down' ? s.total - i : i;
+    const last = i === s.total;
+    for (let k = 0; k < halves; k++) {
+      if (last && !s.endText && k > 0) continue;
+      const f = { value, colon: k === 0, delay: base };
+      if (last && !s.endText) f.delay = finalDelay;
+      frames.push(f);
+    }
+  }
+  if (s.endText) frames.push({ message: s.endText, delay: finalDelay });
+  return frames;
+}
+
+/* ---------- 7-segment drawing ---------- */
+const SEGMENTS = {
+  '0': 'ABCDEF', '1': 'BC', '2': 'ABGED', '3': 'ABGCD', '4': 'FGBC',
+  '5': 'AFGCD', '6': 'AFGEDC', '7': 'ABC', '8': 'ABCDEFG', '9': 'ABCDFG',
+};
+
+function segmentPoly(seg, x0, y0, w, h, t) {
+  const hw = t / 2, g = t * 0.12 + 0.5, mid = y0 + h / 2;
+  const xl = x0 + hw, xr = x0 + w - hw;
+  const H = (y, xa, xb) => [[xa, y], [xa + hw, y - hw], [xb - hw, y - hw], [xb, y], [xb - hw, y + hw], [xa + hw, y + hw]];
+  const V = (x, ya, yb) => [[x, ya], [x + hw, ya + hw], [x + hw, yb - hw], [x, yb], [x - hw, yb - hw], [x - hw, ya + hw]];
+  switch (seg) {
+    case 'A': return H(y0 + hw, xl + g, xr - g);
+    case 'G': return H(mid, xl + g, xr - g);
+    case 'D': return H(y0 + h - hw, xl + g, xr - g);
+    case 'F': return V(xl, y0 + hw + g, mid - g);
+    case 'B': return V(xr, y0 + hw + g, mid - g);
+    case 'E': return V(xl, mid + g, y0 + h - hw - g);
+    default:  return V(xr, mid + g, y0 + h - hw - g); // 'C'
+  }
+}
+
+function drawSegments(ctx, s, text, colon, availW, availH, W, H) {
+  const aspect = 0.56, t = s.bold ? 0.2 : 0.13, sp = 0.16, colW = t * 1.1;
+  const cells = [...text].map((ch) => (ch === ':' ? colW : aspect));
+  const unitsW = cells.reduce((a, b) => a + b, 0) + sp * (cells.length - 1);
+  const shear = s.italic ? 0.18 : 0;
+  const Hpx = Math.min((availW * 0.92) / (unitsW + shear), availH * 0.8) * s.scale;
+  const tpx = t * Hpx, wpx = aspect * Hpx, sppx = sp * Hpx;
+  const totalPx = unitsW * Hpx;
+
+  const lit = [], ghost = [];
+  let x = -totalPx / 2;
+  const y0 = -Hpx / 2;
+  for (let i = 0; i < cells.length; i++) {
+    const ch = text[i], cw = cells[i] * Hpx;
+    if (ch === ':') {
+      if (colon) {
+        const cx = x + cw / 2, half = tpx / 2;
+        for (const cy of [y0 + Hpx * 0.3, y0 + Hpx * 0.7]) {
+          lit.push([[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]]);
+        }
+      }
+    } else {
+      if (s.unlit) for (const sg of 'ABCDEFG') ghost.push(segmentPoly(sg, x, y0, wpx, Hpx, tpx));
+      for (const sg of (SEGMENTS[ch] || '')) lit.push(segmentPoly(sg, x, y0, wpx, Hpx, tpx));
+    }
+    x += cw + sppx;
+  }
+
+  const trace = (poly) => {
+    ctx.beginPath();
+    poly.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.translate(W / 2, H / 2);
+  if (s.italic) ctx.transform(1, 0, -shear, 1, 0, 0);
+  if (s.unlit) {
+    ctx.globalAlpha = 0.13; ctx.fillStyle = s.color;
+    ghost.forEach((p) => { trace(p); ctx.fill(); });
+    ctx.globalAlpha = 1;
+  }
+  if (s.outlineW > 0) {
+    ctx.strokeStyle = s.outlineColor; ctx.lineWidth = s.outlineW * 2; ctx.lineJoin = 'round';
+    lit.forEach((p) => { trace(p); ctx.stroke(); });
+  }
+  if (s.glow > 0) { ctx.shadowColor = s.color; ctx.shadowBlur = s.glow; }
+  ctx.fillStyle = s.color;
+  lit.forEach((p) => { trace(p); ctx.fill(); });
+  ctx.restore();
+}
+
+/* ---------- text-font drawing ---------- */
+function paintChars(ctx, s, items, baseY) {
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  if (s.outlineW > 0) {
+    ctx.lineJoin = 'round'; ctx.lineWidth = s.outlineW * 2; ctx.strokeStyle = s.outlineColor;
+    items.forEach((it) => ctx.strokeText(it.t, it.x, baseY));
+  }
+  ctx.save();
+  if (s.glow > 0) { ctx.shadowColor = s.color; ctx.shadowBlur = s.glow; }
+  ctx.fillStyle = s.color;
+  items.forEach((it) => ctx.fillText(it.t, it.x, baseY));
+  ctx.restore();
+}
+
+function drawTextTime(ctx, s, text, colon, availW, availH, W, H) {
+  const style = (s.italic ? 'italic ' : '') + (s.bold ? 'bold ' : '');
+  ctx.font = `${style}100px ${s.family}`;
+  let dW = 0;
+  for (const d of '0123456789') dW = Math.max(dW, ctx.measureText(d).width);
+  const cW = ctx.measureText(':').width;
+  const cells = [...text].map((ch) => (ch === ':' ? cW : dW));
+  const total = cells.reduce((a, b) => a + b, 0);
+  const m = ctx.measureText('0');
+  const asc = m.actualBoundingBoxAscent || 72, desc = m.actualBoundingBoxDescent || 0;
+  const k = Math.min((availW * 0.92) / total, (availH * 0.8) / (asc + desc)) * s.scale;
+  ctx.font = `${style}${100 * k}px ${s.family}`;
+  const base = H / 2 + ((asc - desc) * k) / 2;
+  let x = W / 2 - (total * k) / 2;
+  const items = [];
+  for (let i = 0; i < cells.length; i++) {
+    const ch = text[i], cw = cells[i] * k;
+    if (ch !== ' ' && !(ch === ':' && !colon)) items.push({ t: ch, x: x + cw / 2 });
+    x += cw;
+  }
+  paintChars(ctx, s, items, base);
+}
+
+function drawMessage(ctx, s, str, availW, availH, W, H) {
+  const fam = s.font === '7seg' ? FONT_STACKS.sans : s.family;
+  const style = (s.italic ? 'italic ' : '') + 'bold ';
+  ctx.font = `${style}100px ${fam}`;
+  const m = ctx.measureText(str);
+  const asc = m.actualBoundingBoxAscent || 72, desc = m.actualBoundingBoxDescent || 0;
+  const k = Math.min((availW * 0.92) / Math.max(1, m.width), (availH * 0.7) / Math.max(1, asc + desc)) * s.scale;
+  ctx.font = `${style}${100 * k}px ${fam}`;
+  const base = H / 2 + ((asc - desc) * k) / 2;
+  paintChars(ctx, s, [{ t: str, x: W / 2 }], base);
+}
+
+function renderFrame(ctx, s, f) {
+  const W = s.width, H = s.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+  ctx.fillStyle = s.bg; ctx.fillRect(0, 0, W, H);
+  if (s.borderW > 0) {
+    ctx.strokeStyle = s.borderColor; ctx.lineWidth = s.borderW;
+    ctx.strokeRect(s.borderW / 2, s.borderW / 2, W - s.borderW, H - s.borderW);
+  }
+  const availW = W - 2 * s.borderW, availH = H - 2 * s.borderW;
+  if (f.message != null) drawMessage(ctx, s, f.message, availW, availH, W, H);
+  else if (s.font === '7seg') drawSegments(ctx, s, formatTime(f.value, s), f.colon, availW, availH, W, H);
+  else drawTextTime(ctx, s, formatTime(f.value, s), f.colon, availW, availH, W, H);
+}
+
+/* =====================================================================
+   UI: PREVIEW
+   ===================================================================== */
+const pcv = $('preview'), pctx = pcv.getContext('2d');
+const scrub = $('scrub');
+let state = { s: null, frames: [] };
+let playTimer = null;
+
+function fmtDuration(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = Math.round(sec % 60);
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(r).padStart(2, '0');
+}
+
+function updatePreview() {
+  const s = readSettings();
+  const frames = buildFrames(s);
+  state = { s, frames };
+  if (pcv.width !== s.width) pcv.width = s.width;
+  if (pcv.height !== s.height) pcv.height = s.height;
+  scrub.max = frames.length - 1;
+  if (+scrub.value > frames.length - 1) scrub.value = frames.length - 1;
+  drawPreview();
+  const totalCs = frames.reduce((a, f) => a + f.delay, 0);
+  const capped = (Math.floor(+$('minutes').value || 0) * 60 + Math.floor(+$('seconds').value || 0)) > MAX_TOTAL;
+  $('info').textContent = `${s.width}×${s.height} · ${frames.length} frames · plays for ${fmtDuration(totalCs / 100)}` +
+    (capped ? ` · length capped at ${fmtDuration(MAX_TOTAL)}` : '');
+}
+
+function drawPreview() {
+  const f = state.frames[+scrub.value] || state.frames[0];
+  if (f) renderFrame(pctx, state.s, f);
+}
+
+function stopPlay() {
+  clearTimeout(playTimer); playTimer = null;
+  $('playBtn').textContent = '▶ Play preview';
+}
+
+function tick() {
+  const i = +scrub.value, f = state.frames[i];
+  playTimer = setTimeout(() => {
+    let n = i + 1;
+    if (n >= state.frames.length) {
+      if (state.s.loop) n = 0; else { stopPlay(); return; }
+    }
+    scrub.value = n; drawPreview(); tick();
+  }, (f ? f.delay : 100) * 10);
+}
+
+$('playBtn').addEventListener('click', () => {
+  if (playTimer) { stopPlay(); return; }
+  if (+scrub.value >= state.frames.length - 1) scrub.value = 0;
+  $('playBtn').textContent = '❚❚ Pause';
+  drawPreview(); tick();
+});
+scrub.addEventListener('input', () => { drawPreview(); });
+
+/* =====================================================================
+   UI: SETTINGS, FONT FILE, PRESETS
+   ===================================================================== */
+const STORE_KEY = 'gif-timer-maker-v1';
+const persistIds = ['minutes', 'seconds', 'direction', 'format', 'hideZeros', 'blink', 'endText', 'hold', 'loop',
+  'font', 'customFont', 'bold', 'italic', 'unlit', 'scale', 'color', 'bg', 'glow', 'outlineColor', 'outlineW',
+  'borderColor', 'borderW', 'preset', 'width', 'height'];
+
+function saveSettings() {
+  try {
+    const o = {};
+    persistIds.forEach((id) => { const e = $(id); o[id] = e.type === 'checkbox' ? e.checked : e.value; });
+    localStorage.setItem(STORE_KEY, JSON.stringify(o));
+  } catch (e) { /* storage unavailable: ignore */ }
+}
+function restoreSettings() {
+  try {
+    const o = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (!o) return;
+    persistIds.forEach((id) => {
+      if (!(id in o)) return;
+      const e = $(id);
+      if (e.type === 'checkbox') e.checked = !!o[id]; else e.value = o[id];
+    });
+    if ($('font').value === 'file') $('font').value = '7seg'; // font files are not remembered
+  } catch (e) { /* ignore */ }
+}
+
+function syncUi() {
+  $('customFontRow').classList.toggle('hidden', $('font').value !== 'custom');
+  $('fontFileRow').classList.toggle('hidden', $('font').value !== 'file');
+  $('scaleVal').textContent = $('scale').value + '%';
+  $('glowVal').textContent = $('glow').value;
+}
+
+function onChange() { syncUi(); saveSettings(); updatePreview(); }
+
+persistIds.forEach((id) => {
+  if (id === 'preset') return;
+  $(id).addEventListener('input', () => {
+    if (id === 'width' || id === 'height') $('preset').value = '';
+    onChange();
+  });
+  $(id).addEventListener('change', onChange);
+});
+$('preset').addEventListener('change', () => {
+  const p = $('preset').value;
+  if (p) { const [w, h] = p.split('x'); $('width').value = w; $('height').value = h; }
+  onChange();
+});
+
+$('fontFile').addEventListener('change', async () => {
+  const file = $('fontFile').files[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const face = new FontFace('TimerUserFont', buf);
+    await face.load();
+    document.fonts.add(face);
+    userFontLoaded = true;
+    $('status').textContent = `Loaded font: ${file.name}`;
+  } catch (e) {
+    userFontLoaded = false;
+    $('status').textContent = 'Could not load that font file.';
+  }
+  onChange();
+});
+
+/* =====================================================================
+   GIF GENERATION
+   ===================================================================== */
+let busy = false, cancelFlag = false, resultUrl = null;
+const nextTick = () => new Promise((r) => setTimeout(r, 0));
+const hexKey = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return (n & 255) << 16 | ((n >> 8) & 255) << 8 | ((n >> 16) & 255); // B<<16 | G<<8 | R
+};
+
+async function generate() {
+  if (busy) return;
+  stopPlay();
+  const s = readSettings();
+  const frames = buildFrames(s);
+  const W = s.width, H = s.height;
+  busy = true; cancelFlag = false;
+  $('genBtn').disabled = true;
+  $('cancelBtn').classList.remove('hidden');
+  $('progress').classList.remove('hidden');
+  $('progress').value = 0;
+  $('status').textContent = 'Preparing colors…';
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+
+    // 1) Build one shared palette from a sample of frames
+    const picks = new Set([0, frames.length - 1]);
+    const nSamples = Math.min(frames.length, 32);
+    for (let i = 0; i < nSamples; i++) picks.add(Math.round((i * (frames.length - 1)) / Math.max(1, nSamples - 1)));
+    const hist = new Map();
+    for (const idx of picks) {
+      renderFrame(ctx, s, frames[idx]);
+      const px = new Uint32Array(ctx.getImageData(0, 0, W, H).data.buffer);
+      let last = -1, run = 0;
+      for (let p = 0; p < px.length; p++) {
+        const k = px[p] & 0xFFFFFF;
+        if (k === last) { run++; continue; }
+        if (run) hist.set(last, (hist.get(last) || 0) + run);
+        last = k; run = 1;
+      }
+      if (run) hist.set(last, (hist.get(last) || 0) + run);
+    }
+    const forced = [hexKey(s.bg), hexKey(s.color)];
+    if (s.outlineW > 0) forced.push(hexKey(s.outlineColor));
+    if (s.borderW > 0) forced.push(hexKey(s.borderColor));
+    const palette = buildPalette(hist, forced);
+    const cache = new Map();
+    const nearest = (key) => {
+      const r = key & 255, g = (key >> 8) & 255, b = (key >> 16) & 255;
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < palette.length; i++) {
+        const c = palette[i], dr = c[0] - r, dg = c[1] - g, db = c[2] - b;
+        const d = dr * dr * 3 + dg * dg * 4 + db * db * 2;
+        if (d < bd) { bd = d; best = i; if (d === 0) break; }
+      }
+      return best;
+    };
+
+    // 2) Encode frames (only the changed rectangle is stored for each frame)
+    const gif = new GifWriter(W, H, palette, s.loop);
+    let prev = null;
+    for (let i = 0; i < frames.length; i++) {
+      if (cancelFlag) throw new Error('cancelled');
+      const f = frames[i];
+      renderFrame(ctx, s, f);
+      const px = new Uint32Array(ctx.getImageData(0, 0, W, H).data.buffer);
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      if (!prev) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
+      else {
+        for (let y = 0; y < H; y++) {
+          const row = y * W;
+          let a = -1;
+          for (let x = 0; x < W; x++) if (px[row + x] !== prev[row + x]) { a = x; break; }
+          if (a < 0) continue;
+          let b = W - 1;
+          while (px[row + b] === prev[row + b]) b--;
+          if (a < x0) x0 = a;
+          if (b > x1) x1 = b;
+          if (y < y0) y0 = y;
+          y1 = y;
+        }
+      }
+      if (x1 < 0) {
+        gif.extendLast(f.delay);
+      } else {
+        const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        const idx = new Uint8Array(bw * bh);
+        let o = 0;
+        for (let y = y0; y <= y1; y++) {
+          const row = y * W;
+          for (let x = x0; x <= x1; x++) {
+            const key = px[row + x] & 0xFFFFFF;
+            let v = cache.get(key);
+            if (v === undefined) { v = nearest(key); cache.set(key, v); }
+            idx[o++] = v;
+          }
+        }
+        gif.addFrame(x0, y0, bw, bh, idx, f.delay);
+      }
+      prev = px;
+      if (i % 4 === 3 || i === frames.length - 1) {
+        $('progress').value = Math.round(((i + 1) / frames.length) * 100);
+        $('status').textContent = `Encoding frame ${i + 1} of ${frames.length}…`;
+        await nextTick();
+      }
+    }
+    const blob = gif.finish();
+    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = URL.createObjectURL(blob);
+    $('resultImg').src = resultUrl;
+    const m = Math.floor(s.total / 60), r = s.total % 60;
+    const link = $('downloadLink');
+    link.href = resultUrl;
+    link.download = `timer-${s.dir === 'up' ? 'up-' : ''}${m}m${String(r).padStart(2, '0')}s.gif`;
+    $('result').classList.remove('hidden');
+    const kb = blob.size / 1024;
+    $('status').textContent = `Done — ${frames.length} frames, ${kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : Math.round(kb) + ' KB'}.`;
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) {
+    $('status').textContent = e && e.message === 'cancelled' ? 'Cancelled.' : 'Something went wrong: ' + (e && e.message ? e.message : e);
+  } finally {
+    busy = false;
+    $('genBtn').disabled = false;
+    $('cancelBtn').classList.add('hidden');
+    $('progress').classList.add('hidden');
+  }
+}
+
+$('genBtn').addEventListener('click', generate);
+$('cancelBtn').addEventListener('click', () => { cancelFlag = true; });
+
+/* ---------- start ---------- */
+restoreSettings();
+syncUi();
+updatePreview();
+})();
+</script>
+</body>
+</html>
